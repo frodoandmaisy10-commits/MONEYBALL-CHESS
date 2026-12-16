@@ -641,4 +641,87 @@ with st.expander("Browse All 50 Players & Their Recommended Openings"):
 with st.expander("Metric Dictionary (All 20 Metrics)"):
     for k, v in METRIC_DICTIONARY.items():
         st.markdown(f"- **{k}:** {v}")
+def match_single_player_20_metrics(df):
+    user_raw_vec = [df[col].mean() for col in METRIC_KEYS]
+    user_ranks = vector_to_ranks_50(user_raw_vec)
+
+    # Indices in METRIC_KEYS: 8=Forcing_%, 9=Territory_%, 11=KingZone_Moves, 14=Chaos_Index, 17=Practical_Aggression
+    user_aggr_rank = (
+        user_ranks[8] + user_ranks[9] + user_ranks[11] + user_ranks[14] + user_ranks[17]
+    ) / 5.0
+
+    blunder = df["Blunder_Rate_%"].mean()
+    tilt = df["Tilt_Contagion_%"].mean()
+    drift = df["Endgame_Drift_%"].mean()
+    mob = df["Opp_Avg_Mobility"].mean()
+
+    max_l1 = sum(49.0 * w for w in METRIC_WEIGHTS)
+
+    candidates = []
+    for name, tag, lane, legend_ranks, bio, w_op, b_e4, b_d4 in LEGEND_RANK_PROFILES:
+        legend_aggr_rank = (
+            legend_ranks[8] + legend_ranks[9] + legend_ranks[11] + legend_ranks[14] + legend_ranks[17]
+        ) / 5.0
+
+        lane_mismatch = 0.0
+        if user_aggr_rank >= 36.0 and lane in ("squeeze", "technical"):
+            lane_mismatch = (user_aggr_rank - 35.0) * 18.0
+        elif user_aggr_rank <= 18.0 and lane in ("attacker", "dynamic"):
+            lane_mismatch = (19.0 - user_aggr_rank) * 18.0
+
+        base_dist = sum(abs(u_r - l_r) * w for u_r, l_r, w in zip(user_ranks, legend_ranks, METRIC_WEIGHTS))
+        aggr_diff = abs(user_aggr_rank - legend_aggr_rank) * 4.0
+        total_dist = base_dist + aggr_diff + lane_mismatch
+        
+        sim = max(5.0, min(99.5, round(100.0 * (1.0 - (total_dist / (max_l1 + 250.0))), 1)))
+        
+        candidates.append({
+            "Player": name,
+            "Style_Tag": tag,
+            "Lane": lane,
+            "Match_%": sim,
+            "Total_Dist": round(total_dist, 1),
+            "Base_Dist": round(base_dist, 1),
+            "Penalty": round(lane_mismatch, 1),
+            "Legend_Aggr_Rank": round(legend_aggr_rank, 1),
+            "Bio": bio,
+            "White_Opening": w_op,
+            "Black_vs_e4": b_e4,
+            "Black_vs_d4": b_d4,
+        })
+
+    # Sort highest match % first
+    candidates.sort(key=lambda x: x["Match_%"], reverse=True)
+    best = candidates[0]
+    top_5 = candidates[:5]
+
+    if tilt >= 30.0:
+        best_fix = (
+            f"Break Tilt Contagion ({tilt:.1f}%): after any error dropping Win% by 10+ points, "
+            "pause and play a calm, non-forcing stabilizing move instead of chasing immediate tactics."
+        )
+    elif drift >= 6.0:
+        best_fix = (
+            f"Stop Move 26+ Drift (+{drift:.1f}% accuracy drop): pace your clock earlier and favor "
+            "clear, practical plans before fatigue or time trouble sets in."
+        )
+    elif mob >= 30.5:
+        best_fix = (
+            f"Restrict Opponent Mobility (avg {mob:.1f} legal moves): claim key central/outpost squares "
+            "and limit your opponent's active replies."
+        )
+    else:
+        best_fix = (
+            f"Trim High-Impact Blunders ({blunder:.1f}%): do a quick one-move check on undefended pieces, "
+            "checks, and king-zone threats before committing."
+        )
+
+    debug_info = {
+        "user_aggr_rank": round(user_aggr_rank, 2),
+        "user_ranks": dict(zip(METRIC_KEYS, [round(r, 1) for r in user_ranks])),
+        "top_5": top_5
+    }
+
+    return best, best_fix, debug_info
+
 
