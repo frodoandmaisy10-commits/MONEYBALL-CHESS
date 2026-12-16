@@ -12,7 +12,7 @@ import streamlit as st
 
 st.set_page_config(page_title="Moneyball Chess — 50 Player Styles", layout="wide")
 
-HEADERS = {"User-Agent": "MoneyballChess/7.7"}
+HEADERS = {"User-Agent": "MoneyballChess/7.8"}
 
 EXTENDED_CENTER = {
     chess.C3, chess.D3, chess.E3, chess.F3,
@@ -52,16 +52,16 @@ METRIC_DICTIONARY = {
     "Comeback_Flag": "1 if you dropped to <=25% Win% at any point in the game, else 0.",
 }
 
-# Calibrated to realistic human game ranges
+# Calibrated to realistic club/online game ranges so club players aren't overly penalized on accuracy/blunders
 METRIC_RANK_BOUNDS = {
-    "Stockfish_Acc_%": (72.0, 93.0),
-    "Opening_Acc_%": (74.0, 94.0),
-    "Late_Game_Acc_%": (68.0, 93.0),
-    "Endgame_Drift_%": (-4.0, 11.0),
-    "Blunder_Rate_%": (1.0, 9.0),
-    "Inaccuracy_Rate_%": (5.0, 22.0),
-    "Tilt_Contagion_%": (0.0, 40.0),
-    "Def_Move_Acc_%": (65.0, 93.0),
+    "Stockfish_Acc_%": (70.0, 89.5),
+    "Opening_Acc_%": (72.0, 91.0),
+    "Late_Game_Acc_%": (65.0, 89.5),
+    "Endgame_Drift_%": (-4.0, 12.0),
+    "Blunder_Rate_%": (1.5, 8.0),
+    "Inaccuracy_Rate_%": (6.0, 24.0),
+    "Tilt_Contagion_%": (0.0, 42.0),
+    "Def_Move_Acc_%": (65.0, 91.0),
     "Forcing_%": (16.0, 35.0),
     "Territory_%": (20.0, 39.0),
     "Central_Control_%": (28.0, 55.0),
@@ -76,13 +76,13 @@ METRIC_RANK_BOUNDS = {
     "Comeback_Flag": (0.1, 0.8),
 }
 
-# Heavy emphasis on playing-style traits so attackers vs. defenders vs. grinders separate cleanly
+# Style traits carry primary weight while keeping modest accuracy/error checks
 METRIC_WEIGHTS = [
-    0.30, 0.20, 0.30, 0.20, # Stockfish_Acc, Opening_Acc, Late_Game_Acc, Endgame_Drift
-    0.20, 0.20, 0.15, 0.65, # Blunder, Inaccuracy, Tilt, Def_Move_Acc
-    3.20, 3.20, 1.30, 3.50, # Forcing_%, Territory_%, Central_Control_%, KingZone_Moves
-    2.50, 1.40, 3.50, 1.60, # Opp_Avg_Mobility, Opp_Blunders_Induced, Chaos_Index, Pawn_Push_%
-    2.20, 3.80, 0.40, 0.40, # Queen_Trade_Initiated, Practical_Aggression, Killer_Instinct, Comeback
+    0.20, 0.15, 0.20, 0.15, # Stockfish_Acc, Opening_Acc, Late_Game_Acc, Endgame_Drift
+    0.15, 0.15, 0.15, 0.50, # Blunder, Inaccuracy, Tilt, Def_Move_Acc
+    3.30, 3.30, 1.40, 3.60, # Forcing_%, Territory_%, Central_Control_%, KingZone_Moves
+    2.60, 1.40, 3.60, 1.60, # Opp_Avg_Mobility, Opp_Blunders_Induced, Chaos_Index, Pawn_Push_%
+    2.30, 3.90, 0.40, 0.40, # Queen_Trade_Initiated, Practical_Aggression, Killer_Instinct, Comeback
 ]
 
 # Tuple: (name, style_tag, lane, targets_20, bio, white_opening, black_vs_e4, black_vs_d4)
