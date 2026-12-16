@@ -12,7 +12,7 @@ import streamlit as st
 
 st.set_page_config(page_title="Moneyball Chess — 50 Player Styles", layout="wide")
 
-HEADERS = {"User-Agent": "MoneyballChess/7.0"}
+HEADERS = {"User-Agent": "MoneyballChess/7.1"}
 
 EXTENDED_CENTER = {
     chess.C3, chess.D3, chess.E3, chess.F3,
@@ -50,6 +50,30 @@ METRIC_DICTIONARY = {
     "Practical_Aggression": "0-100 score combining Forcing %, Territory %, KingZone_Moves, and Mobility Squeeze.",
     "Killer_Instinct_Flag": "1 if you reached >=75% Win% at any point in the game, else 0.",
     "Comeback_Flag": "1 if you dropped to <=25% Win% at any point in the game, else 0.",
+}
+
+# Realistic (min_val, max_val) bounds used to map raw metric averages onto a 1..50 rank scale
+METRIC_RANK_BOUNDS = {
+    "Stockfish_Acc_%": (70.0, 95.0),
+    "Opening_Acc_%": (72.0, 95.0),
+    "Late_Game_Acc_%": (68.0, 95.0),
+    "Endgame_Drift_%": (-5.0, 12.0),
+    "Blunder_Rate_%": (0.5, 10.0),
+    "Inaccuracy_Rate_%": (3.0, 22.0),
+    "Tilt_Contagion_%": (0.0, 45.0),
+    "Def_Move_Acc_%": (60.0, 95.0),
+    "Forcing_%": (12.0, 50.0),
+    "Territory_%": (20.0, 55.0),
+    "Central_Control_%": (20.0, 55.0),
+    "KingZone_Moves": (0.5, 8.0),
+    "Opp_Avg_Mobility": (20.0, 38.0),
+    "Opp_Blunders_Induced": (0.5, 5.0),
+    "Chaos_Index": (2.5, 14.0),
+    "Pawn_Push_%": (10.0, 35.0),
+    "Queen_Trade_Initiated": (0.0, 0.8),
+    "Practical_Aggression": (30.0, 85.0),
+    "Killer_Instinct_Flag": (0.0, 1.0),
+    "Comeback_Flag": (0.0, 1.0),
 }
 
 # Tuple: (name, style_tag, lane, targets_20, bio, white_opening, black_vs_e4, black_vs_d4)
@@ -92,7 +116,7 @@ PLAYERS_50 = [
     ("Sergei Karjakin", "Tenacious Defender & Counter-Striker", "counterpunch", (90.0, 90.0, 90.0, 0.0, 2.1, 8.5, 13.0, 91.0, 26.0, 38.0, 38.0, 2.8, 26.8, 2.1, 8.3, 20.0, 0.4, 57.0, 0.70, 0.35), "Sergei Karjakin is a former prodigy and 2016 World Championship challenger against Magnus Carlsen. Earning the nickname 'Minister of Defense' for stubborn tenacity in tough spots, he has also won World Rapid and Blitz titles.", "London System", "Caro-Kann Defense", "Slav Defense"),
     ("Miguel Najdorf", "Sharp Sicilian & Counter-Attacking Specialist", "dynamic", (88.5, 89.0, 88.0, 0.5, 2.7, 10.0, 17.0, 87.0, 33.0, 44.0, 41.0, 4.2, 27.5, 2.4, 10.6, 23.0, 0.2, 68.0, 0.80, 0.30), "Miguel Najdorf was an Argentine grandmaster and longtime world top-ten player whose name is immortalized in the Sicilian Najdorf Defense. He won numerous international tournaments, set a blindfold simultaneous record, and helped organize major chess events.", "Scotch Game", "Sicilian Najdorf", "Benoni Defense"),
     ("Siegbert Tarrasch", "Principled & Open-Piece Strategist", "technical", (88.0, 88.0, 88.0, 0.0, 2.7, 10.0, 16.0, 87.0, 27.0, 39.0, 39.0, 3.0, 27.0, 2.1, 8.5, 21.0, 0.3, 59.0, 0.75, 0.25), "Siegbert Tarrasch was one of the strongest players in the world around the turn of the twentieth century and an influential chess teacher. He championed principled development, active pieces, and clear strategic plans across four major tournament wins in a row.", "Queen's Gambit", "French Defense", "Tarrasch Defense"),
-    ("David Bronstein", "Imaginative & Fighting Tactician", "counterpunch", (88.5, 89.0, 87.5, 1.0, 2.9, 10.5, 18.0, 87.0, 34.0, 45.0, 41.0, 4.5, 27.5, 2.6, 11.4, 23.0, 0.2, 68.0, 0.80, 0.35), "David Bronstein was a Soviet grandmaster who tied the 1951 World Championship match against Mikhail Botvinnik (12-12) to retain his title. Celebrated for original ideas, tactical imagination, and fighting spirit, he also co-authored the classic Zurich 1953 tournament book.", "Scotch Gambit", "Classical 1...e5", "King's Indian Defense"),
+    ("Reuben Fine", "Logical Strategist & Endgame Author", "technical", (89.0, 89.0, 90.0, -0.5, 2.3, 9.0, 14.0, 88.5, 25.0, 36.0, 38.0, 2.6, 26.8, 2.0, 7.8, 20.0, 0.4, 56.0, 0.75, 0.25), "Reuben Fine was an American grandmaster and leading contender in the 1938 AVRO tournament who co-authored Basic Chess Endings. Renowned for clear strategic logic, endgame authority, and disciplined all-around play.", "Queen's Gambit", "French Defense", "Queen's Gambit Declined"),
     ("Boris Spassky", "Energetic & Dynamic Attacking Fighter", "dynamic", (89.5, 90.0, 88.5, 1.0, 2.5, 9.5, 16.0, 86.5, 34.0, 45.0, 41.0, 4.5, 27.5, 2.4, 10.8, 23.0, 0.2, 69.0, 0.80, 0.30), "Boris Spassky was the tenth World Chess Champion, praised for his effortless switch between attacking, positional, and endgame chess. He captured the world crown in 1969 against Tigran Petrosian and won multiple Olympiad medals.", "Scotch Game", "Sicilian Defense", "King's Indian Defense"),
     ("Paul Keres", "Versatile Attacking & Classical Master", "dynamic", (89.0, 89.5, 88.0, 1.0, 2.7, 10.0, 17.0, 86.0, 33.0, 44.0, 41.0, 4.2, 27.5, 2.4, 10.4, 22.0, 0.2, 66.0, 0.80, 0.30), "Paul Keres was one of the greatest players never to become World Champion, finishing runner-up in the Candidates multiple times across decades. Known for energetic attacking play and deep classical skill, he won dozens of top tournaments.", "Scotch Game", "Sicilian Scheveningen", "Queen's Gambit Declined"),
     ("Jan Timman", "Fighting Modern Classical Grandmaster", "counterpunch", (88.5, 88.5, 88.0, 0.5, 2.7, 10.0, 17.0, 87.5, 29.0, 40.0, 39.0, 3.5, 27.5, 2.2, 9.6, 21.0, 0.3, 62.0, 0.75, 0.30), "Jan Timman was the leading Dutch grandmaster of the 1970s and 1980s and a World Championship challenger in 1993. Known for fighting spirit in complex middlegames and endgames, he captured numerous prestigious international tournaments.", "English Opening (1.c4)", "Sicilian Defense", "Queen's Gambit Declined"),
@@ -104,6 +128,25 @@ PLAYERS_50 = [
     ("Frank Marshall", "Gambit & Kingside Stormer", "attacker", (84.0, 85.0, 82.0, 2.0, 4.5, 13.5, 25.0, 77.0, 41.0, 51.0, 43.0, 6.2, 28.5, 3.1, 12.0, 25.0, 0.1, 72.0, 0.85, 0.30), "Frank Marshall was a long-reigning United States Chess Champion and premier attacking grandmaster of the early twentieth century. He won the U.S. title multiple times and became famous for swashbuckling kingside assaults and gambit ideas.", "Vienna Gambit", "Classical 1...e5", "Queen's Gambit Declined"),
     ("Harry Nelson Pillsbury", "Kingside Breakthrough & Attacking Pioneer", "attacker", (86.5, 87.5, 85.0, 1.5, 3.5, 11.5, 21.0, 81.0, 38.0, 49.0, 42.0, 5.5, 27.5, 2.8, 11.6, 24.0, 0.2, 71.0, 0.85, 0.30), "Harry Nelson Pillsbury was an American chess star of the 1890s who burst onto the world stage by winning the 1895 Hastings tournament ahead of top champions. Famed for bold kingside attacks and blindfold chess exhibitions, he combined central control with sharp assaults.", "Queen's Gambit (Attacking d4/e5/f4)", "Sicilian Defense", "Dutch Defense"),
     ("Johannes Zukertort", "Flexible Positional & Tactical Pioneer", "technical", (87.0, 87.0, 87.0, 0.0, 3.0, 10.5, 17.0, 86.5, 27.0, 38.0, 39.0, 3.0, 27.0, 2.2, 8.6, 20.0, 0.3, 58.0, 0.70, 0.25), "Johannes Zukertort was one of the strongest chess masters of the 1870s and 1880s and contested the inaugural official World Championship match in 1886 against Wilhelm Steinitz. He won the famed 1883 London tournament ahead of all rivals and pioneered flexible opening ideas.", "Reti Opening (1.Nf3)", "Caro-Kann Defense", "Slav Defense"),
+]
+
+
+def value_to_rank_50(val, metric_key):
+    lo, hi = METRIC_RANK_BOUNDS[metric_key]
+    if hi <= lo:
+        return 25.0
+    ratio = (float(val) - lo) / (hi - lo)
+    clamped = max(0.0, min(1.0, ratio))
+    return 1.0 + clamped * 49.0
+
+
+def vector_to_ranks_50(vec):
+    return [value_to_rank_50(val, key) for val, key in zip(vec, METRIC_KEYS)]
+
+
+LEGEND_RANK_PROFILES = [
+    (p[0], p[1], p[2], vector_to_ranks_50(p[3]), p[4], p[5], p[6], p[7])
+    for p in PLAYERS_50
 ]
 
 
@@ -378,32 +421,21 @@ def analyze_pgn_20_metrics(pgn_text, player_name, engine, sf_limit, max_games=10
 
 
 def match_single_player_20_metrics(df):
-    user_vec = [df[col].mean() for col in METRIC_KEYS]
-    aggr = df["Practical_Aggression"].mean()
-    chaos = df["Chaos_Index"].mean()
-    mob = df["Opp_Avg_Mobility"].mean()
+    user_raw_vec = [df[col].mean() for col in METRIC_KEYS]
+    user_ranks = vector_to_ranks_50(user_raw_vec)
+
     blunder = df["Blunder_Rate_%"].mean()
     tilt = df["Tilt_Contagion_%"].mean()
     drift = df["Endgame_Drift_%"].mean()
+    mob = df["Opp_Avg_Mobility"].mean()
 
-    scales = [
-        0.5, 0.4, 0.5, 0.8,
-        2.5, 1.0, 0.5, 0.5,
-        0.6, 0.6, 0.6, 2.0,
-        2.5, 2.5, 3.0, 0.6,
-        12.0, 0.8, 8.0, 8.0,
-    ]
+    # Equal 1.0 weight across all 20 rank-scaled (1..50) metrics; max possible L1 diff is 20 * 49 = 980
+    max_l1 = len(METRIC_KEYS) * 49.0
 
     best = None
-    for name, tag, lane, targets, bio, w_op, b_e4, b_d4 in PLAYERS_50:
-        penalty = 0.0
-        if lane == "attacker" and (aggr < 58 or chaos < 9.5):
-            penalty += max(0, 58 - aggr) * 1.5 + max(0, 9.5 - chaos) * 4.0
-        elif lane == "squeeze" and mob > 28.5:
-            penalty += (mob - 28.5) * 4.0
-
-        dist = sum(abs(u - t) * w for u, t, w in zip(user_vec, targets, scales)) + penalty
-        sim = max(5.0, min(99.5, round(100.0 - (dist * 0.45), 1)))
+    for name, tag, lane, legend_ranks, bio, w_op, b_e4, b_d4 in LEGEND_RANK_PROFILES:
+        l1_dist = sum(abs(u_r - l_r) for u_r, l_r in zip(user_ranks, legend_ranks))
+        sim = max(5.0, min(99.5, round(100.0 * (1.0 - (l1_dist / max_l1)), 1)))
         candidate = {
             "Player": name,
             "Style_Tag": tag,
