@@ -12,7 +12,7 @@ import streamlit as st
 
 st.set_page_config(page_title="Moneyball Chess — 50 Player Styles", layout="wide")
 
-HEADERS = {"User-Agent": "MoneyballChess/7.3"}
+HEADERS = {"User-Agent": "MoneyballChess/7.4"}
 
 EXTENDED_CENTER = {
     chess.C3, chess.D3, chess.E3, chess.F3,
@@ -52,37 +52,37 @@ METRIC_DICTIONARY = {
     "Comeback_Flag": "1 if you dropped to <=25% Win% at any point in the game, else 0.",
 }
 
-# Wide bounds so aggressive/chaotic/king-zone highs and defensive/low-chaos lows don't clip to 1 or 50
+# Calibrated to realistic human game ranges so attacking/defensive ranks aren't set too high to reach
 METRIC_RANK_BOUNDS = {
-    "Stockfish_Acc_%": (72.0, 94.0),
-    "Opening_Acc_%": (74.0, 95.0),
-    "Late_Game_Acc_%": (68.0, 94.0),
-    "Endgame_Drift_%": (-4.0, 12.0),
+    "Stockfish_Acc_%": (72.0, 93.0),
+    "Opening_Acc_%": (74.0, 94.0),
+    "Late_Game_Acc_%": (68.0, 93.0),
+    "Endgame_Drift_%": (-4.0, 11.0),
     "Blunder_Rate_%": (1.0, 9.0),
     "Inaccuracy_Rate_%": (5.0, 22.0),
-    "Tilt_Contagion_%": (0.0, 42.0),
-    "Def_Move_Acc_%": (65.0, 94.0),
-    "Forcing_%": (15.0, 48.0),
-    "Territory_%": (22.0, 56.0),
-    "Central_Control_%": (28.0, 52.0),
-    "KingZone_Moves": (0.5, 8.0),
-    "Opp_Avg_Mobility": (22.0, 34.0),
-    "Opp_Blunders_Induced": (0.5, 4.0),
-    "Chaos_Index": (3.0, 15.0),
-    "Pawn_Push_%": (14.0, 30.0),
-    "Queen_Trade_Initiated": (0.0, 0.5),
-    "Practical_Aggression": (35.0, 82.0),
-    "Killer_Instinct_Flag": (0.2, 1.0),
+    "Tilt_Contagion_%": (0.0, 40.0),
+    "Def_Move_Acc_%": (65.0, 93.0),
+    "Forcing_%": (16.0, 36.0),
+    "Territory_%": (22.0, 44.0),
+    "Central_Control_%": (28.0, 50.0),
+    "KingZone_Moves": (0.5, 4.5),
+    "Opp_Avg_Mobility": (23.0, 34.0),
+    "Opp_Blunders_Induced": (0.5, 3.5),
+    "Chaos_Index": (3.5, 10.5),
+    "Pawn_Push_%": (14.0, 28.0),
+    "Queen_Trade_Initiated": (0.0, 0.45),
+    "Practical_Aggression": (40.0, 68.0),
+    "Killer_Instinct_Flag": (0.25, 1.0),
     "Comeback_Flag": (0.1, 0.8),
 }
 
 # Heavy emphasis on playing-style traits so attackers vs. defenders vs. grinders separate cleanly
 METRIC_WEIGHTS = [
-    0.35, 0.25, 0.35, 0.25, # Stockfish_Acc, Opening_Acc, Late_Game_Acc, Endgame_Drift
-    0.25, 0.25, 0.20, 0.70, # Blunder, Inaccuracy, Tilt, Def_Move_Acc
-    3.00, 3.00, 1.40, 3.20, # Forcing_%, Territory_%, Central_Control_%, KingZone_Moves
-    2.40, 1.40, 3.20, 1.60, # Opp_Avg_Mobility, Opp_Blunders_Induced, Chaos_Index, Pawn_Push_%
-    2.20, 3.50, 0.50, 0.50, # Queen_Trade_Initiated, Practical_Aggression, Killer_Instinct, Comeback
+    0.30, 0.20, 0.30, 0.20, # Stockfish_Acc, Opening_Acc, Late_Game_Acc, Endgame_Drift
+    0.20, 0.20, 0.15, 0.65, # Blunder, Inaccuracy, Tilt, Def_Move_Acc
+    3.20, 3.20, 1.30, 3.50, # Forcing_%, Territory_%, Central_Control_%, KingZone_Moves
+    2.50, 1.40, 3.50, 1.60, # Opp_Avg_Mobility, Opp_Blunders_Induced, Chaos_Index, Pawn_Push_%
+    2.20, 3.80, 0.40, 0.40, # Queen_Trade_Initiated, Practical_Aggression, Killer_Instinct, Comeback
 ]
 
 # Tuple: (name, style_tag, lane, targets_20, bio, white_opening, black_vs_e4, black_vs_d4)
@@ -452,17 +452,17 @@ def match_single_player_20_metrics(df):
         ) / 5.0
 
         lane_mismatch = 0.0
-        if user_aggr_rank >= 36.0 and lane in ("squeeze", "technical"):
-            lane_mismatch = (user_aggr_rank - 35.0) * 18.0
-        elif user_aggr_rank <= 18.0 and lane in ("attacker", "dynamic"):
-            lane_mismatch = (19.0 - user_aggr_rank) * 18.0
+        if user_aggr_rank >= 28.0 and lane in ("squeeze", "technical"):
+            lane_mismatch = (user_aggr_rank - 27.0) * 28.0
+        elif user_aggr_rank <= 22.0 and lane in ("attacker", "dynamic"):
+            lane_mismatch = (23.0 - user_aggr_rank) * 28.0
 
         l1_dist = (
             sum(abs(u_r - l_r) * w for u_r, l_r, w in zip(user_ranks, legend_ranks, METRIC_WEIGHTS))
-            + abs(user_aggr_rank - legend_aggr_rank) * 4.0
+            + abs(user_aggr_rank - legend_aggr_rank) * 5.0
             + lane_mismatch
         )
-        sim = max(5.0, min(99.5, round(100.0 * (1.0 - (l1_dist / (max_l1 + 250.0))), 1)))
+        sim = max(5.0, min(99.5, round(100.0 * (1.0 - (l1_dist / (max_l1 * 0.75 + 120.0))), 1)))
         candidate = {
             "Player": name,
             "Style_Tag": tag,
@@ -641,87 +641,4 @@ with st.expander("Browse All 50 Players & Their Recommended Openings"):
 with st.expander("Metric Dictionary (All 20 Metrics)"):
     for k, v in METRIC_DICTIONARY.items():
         st.markdown(f"- **{k}:** {v}")
-def match_single_player_20_metrics(df):
-    user_raw_vec = [df[col].mean() for col in METRIC_KEYS]
-    user_ranks = vector_to_ranks_50(user_raw_vec)
-
-    # Indices in METRIC_KEYS: 8=Forcing_%, 9=Territory_%, 11=KingZone_Moves, 14=Chaos_Index, 17=Practical_Aggression
-    user_aggr_rank = (
-        user_ranks[8] + user_ranks[9] + user_ranks[11] + user_ranks[14] + user_ranks[17]
-    ) / 5.0
-
-    blunder = df["Blunder_Rate_%"].mean()
-    tilt = df["Tilt_Contagion_%"].mean()
-    drift = df["Endgame_Drift_%"].mean()
-    mob = df["Opp_Avg_Mobility"].mean()
-
-    max_l1 = sum(49.0 * w for w in METRIC_WEIGHTS)
-
-    candidates = []
-    for name, tag, lane, legend_ranks, bio, w_op, b_e4, b_d4 in LEGEND_RANK_PROFILES:
-        legend_aggr_rank = (
-            legend_ranks[8] + legend_ranks[9] + legend_ranks[11] + legend_ranks[14] + legend_ranks[17]
-        ) / 5.0
-
-        lane_mismatch = 0.0
-        if user_aggr_rank >= 36.0 and lane in ("squeeze", "technical"):
-            lane_mismatch = (user_aggr_rank - 35.0) * 18.0
-        elif user_aggr_rank <= 18.0 and lane in ("attacker", "dynamic"):
-            lane_mismatch = (19.0 - user_aggr_rank) * 18.0
-
-        base_dist = sum(abs(u_r - l_r) * w for u_r, l_r, w in zip(user_ranks, legend_ranks, METRIC_WEIGHTS))
-        aggr_diff = abs(user_aggr_rank - legend_aggr_rank) * 4.0
-        total_dist = base_dist + aggr_diff + lane_mismatch
-        
-        sim = max(5.0, min(99.5, round(100.0 * (1.0 - (total_dist / (max_l1 + 250.0))), 1)))
-        
-        candidates.append({
-            "Player": name,
-            "Style_Tag": tag,
-            "Lane": lane,
-            "Match_%": sim,
-            "Total_Dist": round(total_dist, 1),
-            "Base_Dist": round(base_dist, 1),
-            "Penalty": round(lane_mismatch, 1),
-            "Legend_Aggr_Rank": round(legend_aggr_rank, 1),
-            "Bio": bio,
-            "White_Opening": w_op,
-            "Black_vs_e4": b_e4,
-            "Black_vs_d4": b_d4,
-        })
-
-    # Sort highest match % first
-    candidates.sort(key=lambda x: x["Match_%"], reverse=True)
-    best = candidates[0]
-    top_5 = candidates[:5]
-
-    if tilt >= 30.0:
-        best_fix = (
-            f"Break Tilt Contagion ({tilt:.1f}%): after any error dropping Win% by 10+ points, "
-            "pause and play a calm, non-forcing stabilizing move instead of chasing immediate tactics."
-        )
-    elif drift >= 6.0:
-        best_fix = (
-            f"Stop Move 26+ Drift (+{drift:.1f}% accuracy drop): pace your clock earlier and favor "
-            "clear, practical plans before fatigue or time trouble sets in."
-        )
-    elif mob >= 30.5:
-        best_fix = (
-            f"Restrict Opponent Mobility (avg {mob:.1f} legal moves): claim key central/outpost squares "
-            "and limit your opponent's active replies."
-        )
-    else:
-        best_fix = (
-            f"Trim High-Impact Blunders ({blunder:.1f}%): do a quick one-move check on undefended pieces, "
-            "checks, and king-zone threats before committing."
-        )
-
-    debug_info = {
-        "user_aggr_rank": round(user_aggr_rank, 2),
-        "user_ranks": dict(zip(METRIC_KEYS, [round(r, 1) for r in user_ranks])),
-        "top_5": top_5
-    }
-
-    return best, best_fix, debug_info
-
 
