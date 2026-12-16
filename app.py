@@ -641,4 +641,32 @@ with st.expander("Browse All 50 Players & Their Recommended Openings"):
 with st.expander("Metric Dictionary (All 20 Metrics)"):
     for k, v in METRIC_DICTIONARY.items():
         st.markdown(f"- **{k}:** {v}")
+METRIC_RANK_BOUNDS = {
+    "Stockfish_Acc_%": (72.0, 93.0),
+    "Opening_Acc_%": (74.0, 94.0),
+    "Late_Game_Acc_%": (68.0, 93.0),
+    "Endgame_Drift_%": (-4.0, 11.0),
+    "Blunder_Rate_%": (1.0, 9.0),
+    "Inaccuracy_Rate_%": (5.0, 22.0),
+    "Tilt_Contagion_%": (0.0, 40.0),
+    "Def_Move_Acc_%": (65.0, 93.0),
+    "Forcing_%": (16.0, 35.0),
+    "Territory_%": (20.0, 39.0),
+    "Central_Control_%": (28.0, 55.0),
+    "KingZone_Moves": (0.2, 2.5),
+    "Opp_Avg_Mobility": (23.0, 34.0),
+    "Opp_Blunders_Induced": (0.5, 3.0),
+    "Chaos_Index": (3.0, 7.5),
+    "Pawn_Push_%": (14.0, 28.0),
+    "Queen_Trade_Initiated": (0.0, 0.45),
+    "Practical_Aggression": (34.0, 58.0),
+    "Killer_Instinct_Flag": (0.25, 1.0),
+    "Comeback_Flag": (0.1, 0.8),
+}
+        lane_mismatch = 0.0
+        if user_aggr_rank >= 21.5 and lane in ("squeeze", "technical"):
+            lane_mismatch = (user_aggr_rank - 21.0) * 42.0
+        elif user_aggr_rank <= 17.5 and lane in ("attacker", "dynamic"):
+            lane_mismatch = (18.0 - user_aggr_rank) * 42.0
+
 
