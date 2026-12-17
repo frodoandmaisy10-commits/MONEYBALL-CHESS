@@ -10,7 +10,7 @@ import pandas as pd
 import requests
 import streamlit as st
 
-st.set_page_config(page_title="Moneyball Chess — 30 Player Styles", layout="wide")
+st.set_page_config(page_title="Moneyball Chess — 15 Player Styles", layout="wide")
 
 HEADERS = {"User-Agent": "MoneyballChess/7.14"}
 
@@ -30,14 +30,14 @@ METRIC_KEYS = [
 ]
 
 METRIC_DICTIONARY = {
-    "Stockfish_Acc_%": "Average move accuracy (0-100%) using Lichess Win% conversion.",
-    "Opening_Acc_%": "Move accuracy across Moves 1-12.",
-    "Late_Game_Acc_%": "Move accuracy from Move 26 onward.",
-    "Endgame_Drift_%": "Overall accuracy minus Late_Game_Acc_% (positive = fading late).",
+    "Stockfish_Acc_%": "Average move accuracy (0-100%) using Lichess Win% conversion. Shown for reference; excluded from style matching.",
+    "Opening_Acc_%": "Move accuracy across Moves 1-12. Shown for reference; excluded from style matching.",
+    "Late_Game_Acc_%": "Move accuracy from Move 26 onward. Shown for reference; excluded from style matching.",
+    "Endgame_Drift_%": "Overall Stockfish_Acc_% minus Late_Game_Acc_% (positive = fading on move 26+). Shown for reference; excluded from style matching.",
     "Blunder_Rate_%": "% of your moves dropping Win% by 20+ percentage points.",
     "Inaccuracy_Rate_%": "% of your moves dropping Win% by 5 to 19.9 percentage points.",
     "Tilt_Contagion_%": "% of errors (Win% drop >=10%) followed by another error within 3 moves.",
-    "Def_Move_Acc_%": "Accuracy on moves when your Win% is under 35%.",
+    "Def_Move_Acc_%": "Accuracy on moves when your Win% is under 35%. Shown for reference; excluded from style matching.",
     "Forcing_%": "% of your moves that are checks or captures.",
     "Territory_%": "% of your moves landing on the opponent's half of the board.",
     "Central_Control_%": "% of your moves landing in c3-f6.",
@@ -52,90 +52,86 @@ METRIC_DICTIONARY = {
     "Comeback_Flag": "1 if you dropped to <=25% Win% at any point in the game, else 0.",
 }
 
-# Balanced bounds so 1-30 per-category ranks separate styles cleanly on real games
-METRIC_RANK_BOUNDS_30 = {
-    "Stockfish_Acc_%": (72.0, 93.0),
-    "Opening_Acc_%": (74.0, 93.0),
-    "Late_Game_Acc_%": (68.0, 93.0),
-    "Endgame_Drift_%": (-2.0, 8.0),
-    "Blunder_Rate_%": (1.2, 6.0),
-    "Inaccuracy_Rate_%": (6.0, 18.0),
-    "Tilt_Contagion_%": (8.0, 32.0),
-    "Def_Move_Acc_%": (72.0, 93.0),
-    "Forcing_%": (20.0, 38.0),
-    "Territory_%": (24.0, 44.0),
-    "Central_Control_%": (34.0, 46.0),
-    "KingZone_Moves": (0.4, 2.1),
-    "Opp_Avg_Mobility": (24.0, 31.0),
-    "Opp_Blunders_Induced": (1.5, 4.0),
-    "Chaos_Index": (3.5, 11.5),
-    "Pawn_Push_%": (17.0, 28.0),
-    "Queen_Trade_Initiated": (0.05, 0.45),
-    "Practical_Aggression": (38.0, 68.0),
-    "Killer_Instinct_Flag": (0.50, 0.95),
-    "Comeback_Flag": (0.15, 0.45),
+# 1-15 per-category rank bounds for the 15-legend roster
+METRIC_RANK_BOUNDS_15 = {
+    "Stockfish_Acc_%": (83.0, 93.0),
+    "Opening_Acc_%": (84.0, 93.0),
+    "Late_Game_Acc_%": (80.0, 93.0),
+    "Endgame_Drift_%": (-1.0, 3.5),
+    "Blunder_Rate_%": (1.5, 4.8),
+    "Inaccuracy_Rate_%": (7.0, 14.0),
+    "Tilt_Contagion_%": (10.0, 28.0),
+    "Def_Move_Acc_%": (75.0, 92.5),
+    "Forcing_%": (22.0, 38.0),
+    "Territory_%": (27.0, 41.0),
+    "Central_Control_%": (35.0, 45.5),
+    "KingZone_Moves": (0.5, 2.0),
+    "Opp_Avg_Mobility": (24.5, 29.0),
+    "Opp_Blunders_Induced": (1.8, 3.6),
+    "Chaos_Index": (4.2, 11.0),
+    "Pawn_Push_%": (18.0, 27.0),
+    "Queen_Trade_Initiated": (0.10, 0.45),
+    "Practical_Aggression": (42.0, 66.0),
+    "Killer_Instinct_Flag": (0.65, 0.90),
+    "Comeback_Flag": (0.20, 0.40),
 }
 
-# Style-led weights prioritizing aggression, territory, king pressure, mobility squeeze, and chaos
+# Accuracy metrics (indices 0, 1, 2, 3, 7 — including Endgame_Drift_%) are weighted 0.0
+# so they stay listed in tables/exports without affecting playstyle matching
 METRIC_WEIGHTS = [
-    0.20, 0.15, 0.20, 0.15, # Stockfish_Acc, Opening_Acc, Late_Game_Acc, Endgame_Drift
-    0.20, 0.15, 0.15, 0.45, # Blunder, Inaccuracy, Tilt, Def_Move_Acc
+    0.0, 0.0, 0.0, 0.0, # Stockfish_Acc, Opening_Acc, Late_Game_Acc, Endgame_Drift (excluded)
+    0.20, 0.15, 0.15, 0.0, # Blunder, Inaccuracy, Tilt, Def_Move_Acc (excluded)
     3.50, 3.50, 1.50, 3.80, # Forcing_%, Territory_%, Central_Control_%, KingZone_Moves
     3.20, 1.40, 3.80, 1.50, # Opp_Avg_Mobility, Opp_Blunders_Induced, Chaos_Index, Pawn_Push_%
     2.20, 4.00, 0.40, 0.40, # Queen_Trade_Initiated, Practical_Aggression, Killer_Instinct, Comeback
 ]
 
-# Tuple: (name, style_tag, lane, targets_20, bio, white_opening, black_vs_e4, black_vs_d4)
-PLAYERS_30 = [
-    ("Garry Kasparov", "High-Energy Dynamic Champion", "dynamic", (91.0, 91.5, 90.0, 1.0, 2.3, 9.0, 14.0, 88.0, 34.0, 42.0, 42.0, 1.5, 26.5, 2.4, 9.2, 24.0, 0.2, 62.0, 0.85, 0.25), "Garry Kasparov was the thirteenth World Chess Champion and a dominant force at world number one for two decades. He won the title in 1985, defended it across fierce rivalry matches, and achieved a peak rating of 2851.", "Scotch Game", "Sicilian Dragon", "King's Indian Defense"),
-    ("Mikhail Tal", "Sacrificial King-Hunt Attacker", "attacker", (85.0, 86.0, 83.0, 2.0, 4.2, 13.0, 26.0, 76.0, 36.5, 38.5, 44.0, 1.9, 28.0, 3.4, 10.5, 26.0, 0.1, 64.0, 0.85, 0.35), "Mikhail Tal was the eighth World Chess Champion and one of the fiercest attacking players in history. Famous for dazzling sacrifices and wild initiative, he captured the world title in 1960 by defeating Mikhail Botvinnik and won six Soviet Championships.", "Danish Gambit", "Sicilian Defense", "King's Indian Defense"),
-    ("Rashid Nezhmetdinov", "No-Reverse-Gear Tactician", "attacker", (83.5, 85.0, 81.0, 2.5, 4.8, 14.0, 28.0, 74.0, 37.5, 39.5, 45.0, 2.0, 27.5, 3.6, 11.0, 27.0, 0.1, 66.0, 0.85, 0.35), "Rashid Nezhmetdinov was an International Master and elite checkers champion celebrated for relentless, forward-charging combinations. He won the Russian Championship five times and produced some of the most famous attacking sacrifices ever played.", "Evans Gambit", "Sicilian Defense", "Dutch Leningrad"),
-    ("Tigran Petrosian", "Iron Squeeze & Prophylaxis Master", "squeeze", (89.5, 90.0, 89.0, 0.5, 2.2, 8.5, 14.0, 91.0, 22.0, 28.0, 35.0, 0.5, 24.5, 1.8, 4.2, 18.0, 0.4, 42.0, 0.65, 0.35), "Tigran Petrosian was the ninth World Chess Champion, earning the nickname 'Iron Tigran' for his near-impenetrable defensive skill and positional restraint. He held the title from 1963 to 1969, won four Soviet Championships, and represented the USSR on ten Olympiad teams.", "Colle System", "Caro-Kann Defense", "Queen's Indian Defense"),
-    ("Gukesh Dommaraju", "Calculated Modern Attacking Grinder", "dynamic", (91.0, 91.0, 91.0, 0.0, 1.9, 8.0, 13.0, 89.0, 31.0, 35.0, 40.0, 1.3, 27.0, 2.2, 7.6, 22.0, 0.3, 55.0, 0.80, 0.30), "Gukesh Dommaraju became the youngest undisputed World Chess Champion in history in December 2024 at age 18. He blends sharp calculation and energetic initiative with strong late-game stamina and Olympiad gold-medal success.", "Italian Game", "Classical 1...e5", "King's Indian Defense"),
-    ("Vassily Ivanchuk", "Genius & Volatile Tactician", "counterpunch", (88.5, 89.0, 87.0, 1.5, 3.1, 11.0, 21.0, 86.0, 33.0, 37.0, 41.0, 1.4, 28.0, 2.6, 8.8, 23.0, 0.3, 57.0, 0.75, 0.35), "Vassily Ivanchuk is a Ukrainian grandmaster famed for staggering tactical brilliance, deep knowledge, and emotional volatility at the board. He peaked at world number two and won major classical, rapid, and blitz world events.", "English Opening (1.c4)", "French Defense", "Nimzo-Indian Defense"),
-    ("Anatoly Karpov", "Boa-Constrictor Precision Grinder", "technical", (91.0, 90.5, 91.5, -0.5, 1.8, 8.0, 12.0, 90.0, 24.0, 30.5, 38.0, 0.6, 26.5, 2.0, 4.8, 20.0, 0.4, 45.5, 0.75, 0.25), "Anatoly Karpov was the twelfth World Chess Champion and one of the most dominant tournament players in chess history. He held the undisputed world crown from 1975 to 1985, won FIDE title matches into the 1990s, and captured over 160 first-place tournament finishes.", "Queen's Gambit", "Caro-Kann Defense", "Queen's Gambit Declined"),
-    ("Jose Raul Capablanca", "Effortless Endgame & Clarity Master", "technical", (91.5, 91.0, 92.0, -0.5, 1.7, 7.5, 11.0, 91.0, 24.0, 29.5, 37.0, 0.5, 27.0, 1.9, 4.5, 19.0, 0.4, 44.5, 0.75, 0.20), "Jose Raul Capablanca was the third World Chess Champion, famed for his crystal-clear positional intuition and endgame mastery. He held the world title from 1921 to 1927 and went an astonishing eight years without losing a classical tournament game.", "Four Knights Game", "Classical 1...e5", "Queen's Gambit Declined"),
-    ("Paul Morphy", "Rapid Development & King Attacker", "attacker", (87.5, 89.0, 85.0, 2.5, 3.4, 11.5, 20.0, 80.0, 35.5, 37.5, 45.0, 1.8, 27.0, 3.2, 9.4, 24.0, 0.1, 60.0, 0.90, 0.20), "Paul Morphy was an American nineteenth-century prodigy widely considered the unofficial world champion of his era. His rapid piece development, open lines, and decisive attacking combinations defeated the strongest players in Europe.", "Evans Gambit", "Two Knights Defense", "Queen's Gambit Declined"),
-    ("Magnus Carlsen", "Relentless Practical & Endgame Machine", "technical", (92.5, 92.0, 93.0, -0.5, 1.5, 7.0, 10.0, 92.0, 27.0, 32.0, 39.0, 0.8, 26.0, 2.3, 5.4, 21.0, 0.3, 49.0, 0.80, 0.30), "Magnus Carlsen is a five-time World Chess Champion and widely regarded as one of the greatest players of all time. He held the classical world title from 2013 to 2023, reached a peak rating of 2882, and won multiple World Rapid and Blitz titles.", "Reti Opening (1.Nf3)", "Caro-Kann Defense", "Queen's Gambit Declined"),
-    ("Vladimir Kramnik", "Deep Positional & Endgame Fortress Builder", "squeeze", (91.0, 91.0, 91.0, 0.0, 1.8, 8.0, 12.0, 91.5, 23.0, 29.0, 36.0, 0.5, 25.5, 1.9, 4.4, 19.0, 0.4, 44.0, 0.70, 0.25), "Vladimir Kramnik was the fourteenth World Chess Champion, defeating Garry Kasparov in 2000 and later unifying the world title in 2006. Renowned for deep strategic understanding, tough defense, and precision in complex endgames.", "English Opening (1.c4)", "Caro-Kann Defense", "Semi-Slav Defense"),
-    ("Bobby Fischer", "Crisp, Precision Tactical Striker", "dynamic", (92.5, 92.5, 92.0, 0.5, 1.6, 7.0, 11.5, 89.5, 34.0, 38.0, 41.5, 1.6, 26.5, 2.4, 8.4, 23.0, 0.2, 58.5, 0.85, 0.20), "Bobby Fischer was the eleventh World Chess Champion, winning the title in 1972 against Boris Spassky. Known for razor-sharp opening preparation, crystal-clear tactics, and a famous 20-game winning streak at the elite level in 1970-1971.", "Italian Game", "Sicilian Najdorf", "King's Indian Defense"),
-    ("Emanuel Lasker", "Psychological & Practical Survivor", "counterpunch", (89.0, 88.0, 90.0, -1.0, 2.4, 9.5, 13.0, 91.5, 26.0, 31.5, 38.0, 0.8, 28.0, 2.5, 6.2, 21.0, 0.3, 48.0, 0.75, 0.40), "Emanuel Lasker held the World Chess Championship for a record 27 years from 1894 to 1921. Renowned for psychological resilience and finding tricky practical resources in difficult positions, he outlasted generations of top challengers.", "London System", "French Defense", "Queen's Gambit Declined"),
-    ("Alexander Alekhine", "Relentless Combination & Attack Master", "attacker", (88.5, 89.5, 87.0, 1.5, 3.0, 10.5, 18.0, 84.0, 35.0, 38.0, 44.0, 1.7, 27.5, 3.0, 9.2, 25.0, 0.2, 59.0, 0.85, 0.30), "Alexander Alekhine was the fourth World Chess Champion, winning the title from Jose Raul Capablanca in 1927. Celebrated for deep attacking combinations and relentless initiative, he held the crown for most of his career until 1946.", "Vienna Game", "Alekhine's Defense", "King's Indian Defense"),
-    ("Mikhail Botvinnik", "Scientific & Prepared Strategist", "technical", (90.0, 90.5, 89.5, 0.5, 2.1, 8.5, 14.0, 88.0, 26.0, 31.0, 39.0, 0.8, 26.5, 2.0, 5.2, 21.0, 0.3, 47.0, 0.75, 0.25), "Mikhail Botvinnik was the sixth World Chess Champion and a foundational figure of the Soviet chess school. He won the world title three times between 1948 and 1963 and treated chess preparation and analysis like a science.", "English Opening (1.c4)", "French Defense", "Slav Defense"),
-    ("Viswanathan Anand", "Fast-Calculating Tactical All-Rounder", "dynamic", (90.0, 90.5, 89.0, 1.0, 2.4, 9.0, 15.0, 87.0, 30.0, 34.5, 40.0, 1.2, 28.0, 2.3, 7.2, 22.0, 0.3, 53.0, 0.80, 0.25), "Viswanathan Anand is a five-time World Chess Champion and a pioneer who helped spark India's modern chess boom. He won the undisputed world championship in 2007 and defended it through 2012 while claiming multiple World Rapid titles.", "Italian Game", "Classical 1...e5", "Nimzo-Indian Defense"),
-    ("Viktor Korchnoi", "Stubborn Counter-Attacking Fighter", "counterpunch", (88.5, 88.5, 88.5, 0.0, 2.8, 10.0, 16.0, 90.5, 30.0, 34.0, 39.0, 1.1, 27.0, 2.5, 7.4, 22.0, 0.3, 52.0, 0.75, 0.40), "Viktor Korchnoi was one of the strongest grandmasters never to hold the world title, contesting two World Championship matches against Anatoly Karpov. Famous for ferocious fighting spirit and stubborn defense, he remained competitive into his eighties.", "English Opening (1.c4)", "French Defense", "King's Indian Defense"),
-    ("Aron Nimzowitsch", "Hypermodern Blockade & Restraint Pioneer", "squeeze", (87.5, 88.0, 87.5, 0.0, 2.8, 10.5, 17.0, 88.5, 24.0, 29.0, 37.0, 0.5, 25.0, 2.2, 4.8, 18.0, 0.3, 44.5, 0.70, 0.30), "Aron Nimzowitsch was a Latvian-Danish grandmaster and a founding father of hypermodern chess. Through his influential book 'My System,' he popularized blockading pawns, controlling key squares from afar, and creating tension.", "Nimzo-Larsen Attack (1.b3)", "French Defense", "Nimzo-Indian Defense"),
-    ("Adolf Anderssen", "Romantic Gambit & Attacking Legend", "attacker", (84.5, 86.0, 82.0, 2.5, 4.4, 13.5, 25.0, 76.0, 36.0, 38.0, 44.0, 1.8, 28.0, 3.3, 10.0, 25.0, 0.1, 61.5, 0.85, 0.30), "Adolf Anderssen was a German chess master and leading figure of the Romantic era, winning major tournaments in London (1851) and Baden-Baden (1870). He produced immortal attacking games—including the 'Immortal Game' and 'Evergreen Game'—full of daring sacrifices.", "King's Gambit", "Classical 1...e5", "Dutch Defense"),
-    ("Ian Nepomniachtchi", "Fast-Paced Tactical & Dynamic Fighter", "dynamic", (89.5, 90.0, 88.0, 1.5, 2.6, 10.0, 18.0, 86.0, 33.0, 36.0, 41.0, 1.4, 27.5, 2.4, 8.2, 23.0, 0.2, 56.0, 0.80, 0.30), "Ian Nepomniachtchi is a two-time World Championship challenger (2021 and 2023) and two-time Russian Champion. Known for rapid tactical intuition and energetic play, he consistently contends near the top of world chess.", "Scotch Game", "Classical 1...e5", "Nimzo-Indian Defense"),
-    ("Judit Polgar", "Fearless Tactical Giant-Killer", "attacker", (88.5, 89.0, 87.5, 1.0, 2.9, 10.5, 17.5, 84.0, 34.5, 37.5, 42.5, 1.6, 27.5, 2.7, 8.9, 23.5, 0.2, 58.0, 0.85, 0.30), "Judit Polgar is by far the strongest female chess player in history and the only woman to cross 2700 Elo and reach the world top eight. Famous for fearless attacking chess, she defeated eleven current or former world champions in classical or rapid/blitz games.", "Ruy Lopez", "Sicilian Defense", "King's Indian Defense"),
-    ("Veselin Topalov", "Uncompromising & Dynamic Fighter", "dynamic", (90.0, 90.5, 88.5, 1.5, 2.5, 9.5, 16.0, 86.0, 35.0, 38.5, 42.0, 1.6, 27.0, 2.5, 8.8, 24.0, 0.2, 59.0, 0.80, 0.30), "Veselin Topalov is a former FIDE World Champion (2005) and longtime world number one known for fearless, high-tension chess. He captured major super-tournaments like Linares and Sofia with uncompromising fighting spirit.", "Catalan Opening", "Sicilian Defense", "King's Indian Defense"),
-    ("Javokhir Sindarov", "Sharp Modern Tactical & Dynamic Player", "dynamic", (90.0, 90.5, 89.5, 0.5, 2.2, 9.0, 15.0, 88.0, 31.0, 35.0, 40.0, 1.2, 27.2, 2.2, 7.5, 22.0, 0.3, 54.5, 0.80, 0.25), "Javokhir Sindarov is an Uzbek grandmaster and Chess Olympiad gold medalist who became one of the youngest grandmasters in history. Known for sharp calculation and fighting ambition, he has made strong marks in top-level classical and knockout events.", "Scotch Game", "Classical 1...e5", "Nimzo-Indian Defense"),
-    ("David Bronstein", "Imaginative & Fighting Tactician", "counterpunch", (88.5, 89.0, 87.5, 1.0, 2.9, 10.5, 18.0, 87.0, 34.0, 37.0, 41.0, 1.5, 27.5, 2.6, 8.6, 23.0, 0.2, 57.5, 0.80, 0.35), "David Bronstein was a Soviet grandmaster who tied the 1951 World Championship match against Mikhail Botvinnik (12-12) to retain his title. Celebrated for original ideas, tactical imagination, and fighting spirit, he also co-authored the classic Zurich 1953 tournament book.", "Vienna Game", "Alekhine's Defense", "King's Indian Defense"),
-    ("Boris Spassky", "Energetic & Dynamic Attacking Fighter", "dynamic", (90.5, 91.0, 89.5, 1.0, 2.3, 9.0, 15.0, 87.5, 34.5, 38.0, 41.5, 1.5, 27.5, 2.4, 8.6, 23.5, 0.2, 58.5, 0.80, 0.30), "Boris Spassky was the tenth World Chess Champion, praised for his effortless switch between attacking, positional, and endgame chess. He captured the world crown in 1969 against Tigran Petrosian and won multiple Olympiad medals.", "Scotch Game", "Sicilian Defense", "King's Indian Defense"),
-    ("Paul Keres", "Versatile Attacking & Classical Master", "dynamic", (89.0, 89.5, 88.0, 1.0, 2.7, 10.0, 17.0, 86.0, 33.0, 36.0, 41.0, 1.4, 27.5, 2.4, 8.0, 22.0, 0.2, 55.5, 0.80, 0.30), "Paul Keres was one of the greatest players never to become World Champion, finishing runner-up in the Candidates multiple times across decades. Known for energetic attacking play and deep classical skill, he won dozens of top tournaments.", "Scotch Game", "Sicilian Scheveningen", "Queen's Gambit Declined"),
-    ("Jan Timman", "Fighting Modern Classical Grandmaster", "counterpunch", (88.5, 88.5, 88.0, 0.5, 2.7, 10.0, 17.0, 87.5, 29.0, 33.0, 39.0, 1.1, 27.5, 2.2, 6.8, 21.0, 0.3, 51.0, 0.75, 0.30), "Jan Timman was the leading Dutch grandmaster of the 1970s and 1980s and a World Championship challenger in 1993. Known for fighting spirit in complex middlegames and endgames, he captured numerous prestigious international tournaments.", "English Opening (1.c4)", "Sicilian Defense", "Queen's Gambit Declined"),
-    ("Bent Larsen", "Unorthodox & Provocative Fighter", "counterpunch", (87.5, 88.0, 86.5, 1.0, 3.3, 11.5, 20.0, 85.0, 34.0, 36.5, 40.0, 1.4, 28.5, 2.6, 8.2, 23.0, 0.2, 55.0, 0.80, 0.35), "Bent Larsen was Denmark's greatest chess player and a major challenger in the 1960s and 1970s. He won numerous elite tournaments—including beating top Soviets—by steering games into unbalanced, unconventional territory.", "Larsen's Opening (1.b3)", "Scandinavian Defense", "Dutch Defense"),
-    ("Anish Giri", "Sturdy & Technically Disciplined Player", "squeeze", (91.0, 91.0, 90.5, 0.5, 1.7, 8.0, 12.0, 90.5, 23.0, 28.5, 37.0, 0.5, 26.2, 1.8, 4.4, 19.0, 0.4, 43.5, 0.70, 0.25), "Anish Giri is a Dutch grandmaster, multi-time Dutch champion, and longtime world top-ten fixture. Recognized for thorough preparation, sturdy defense, and clean technical execution, he has won major classical tournaments including Tata Steel.", "London System", "Caro-Kann Defense", "Queen's Gambit Declined"),
-    ("Maxime Vachier-Lagrave", "Sharp Sicilian & Tactical Specialist", "dynamic", (89.5, 90.0, 88.5, 1.0, 2.5, 9.5, 16.0, 86.5, 34.0, 36.5, 41.0, 1.4, 27.5, 2.4, 8.4, 23.0, 0.2, 57.0, 0.80, 0.30), "Maxime Vachier-Lagrave is France's top grandmaster, a Candidates tournament contender, and a World Blitz champion. Famous for razor-sharp tactical calculation and deep opening commitment, he thrives in high-tension positions.", "Scotch Game", "Sicilian Najdorf", "Grunfeld Defense"),
+# 15 legends across 5 lanes:
+# 1. Romantic & Sacrificial Attackers: Adolf Anderssen, Paul Morphy, Mikhail Tal
+# 2. Dynamic & Combinational Powerhouses: Garry Kasparov, Alexander Alekhine, Bobby Fischer
+# 3. Squeezers & Prophylactics: Anatoly Karpov, Tigran Petrosian, Aron Nimzowitsch
+# 4. Endgame Grinders & Technicians: Jose Raul Capablanca, Akiba Rubinstein, Magnus Carlsen
+# 5. Unorthodox Rebels & Pragmatists: Bent Larsen, Emanuel Lasker, Mikhail Botvinnik
+PLAYERS_15 = [
+    # Romantic & Sacrificial Attackers
+    ("Adolf Anderssen", "Romantic Gambit & Attacking Legend", "Romantic & Sacrificial Attackers", (84.5, 86.0, 82.0, 2.5, 4.4, 13.5, 25.0, 76.0, 36.0, 38.0, 44.0, 1.8, 28.0, 3.3, 10.0, 25.0, 0.1, 61.5, 0.85, 0.30), "Adolf Anderssen was a German chess master and leading figure of the Romantic era, winning major tournaments in London (1851) and Baden-Baden (1870). He produced immortal attacking games full of daring sacrifices.", "King's Gambit", "Classical 1...e5", "Dutch Defense"),
+    ("Paul Morphy", "Rapid Development & King Attacker", "Romantic & Sacrificial Attackers", (87.5, 89.0, 85.0, 2.5, 3.4, 11.5, 20.0, 80.0, 35.5, 37.5, 45.0, 1.8, 27.0, 3.2, 9.4, 24.0, 0.1, 60.0, 0.90, 0.20), "Paul Morphy was an American nineteenth-century prodigy widely considered the unofficial world champion of his era. His rapid piece development, open lines, and decisive attacking combinations defeated the strongest players of his day.", "Evans Gambit", "Two Knights Defense", "Queen's Gambit Declined"),
+    ("Mikhail Tal", "Sacrificial King-Hunt Attacker", "Romantic & Sacrificial Attackers", (85.0, 86.0, 83.0, 2.0, 4.2, 13.0, 26.0, 76.0, 36.5, 38.5, 44.0, 1.9, 28.0, 3.4, 10.5, 26.0, 0.1, 64.0, 0.85, 0.35), "Mikhail Tal was the eighth World Chess Champion and one of the fiercest attacking players in history. Famous for dazzling sacrifices and wild initiative, he captured the world title in 1960 and won six Soviet Championships.", "Danish Gambit", "Sicilian Defense", "King's Indian Defense"),
+    # Dynamic & Combinational Powerhouses
+    ("Garry Kasparov", "High-Energy Dynamic Champion", "Dynamic & Combinational Powerhouses", (91.0, 91.5, 90.0, 1.0, 2.3, 9.0, 14.0, 88.0, 34.0, 42.0, 42.0, 1.5, 26.5, 2.4, 9.2, 24.0, 0.2, 62.0, 0.85, 0.25), "Garry Kasparov was the thirteenth World Chess Champion and a dominant force at world number one for two decades. He won the title in 1985 and achieved a peak rating of 2851.", "Scotch Game", "Sicilian Dragon", "King's Indian Defense"),
+    ("Alexander Alekhine", "Relentless Combination & Attack Master", "Dynamic & Combinational Powerhouses", (88.5, 89.5, 87.0, 1.5, 3.0, 10.5, 18.0, 84.0, 35.0, 38.0, 44.0, 1.7, 27.5, 3.0, 9.2, 25.0, 0.2, 59.0, 0.85, 0.30), "Alexander Alekhine was the fourth World Chess Champion, winning the title from Jose Raul Capablanca in 1927. Celebrated for deep attacking combinations and relentless initiative, he held the crown until 1946.", "Vienna Game", "Alekhine's Defense", "King's Indian Defense"),
+    ("Bobby Fischer", "Crisp, Precision Tactical Striker", "Dynamic & Combinational Powerhouses", (92.5, 92.5, 92.0, 0.5, 1.6, 7.0, 11.5, 89.5, 34.0, 38.0, 41.5, 1.6, 26.5, 2.4, 8.4, 23.0, 0.2, 58.5, 0.85, 0.20), "Bobby Fischer was the eleventh World Chess Champion, winning the title in 1972 against Boris Spassky. Known for razor-sharp preparation, crystal-clear tactics, and a famous 20-game winning streak in 1970-1971.", "Italian Game", "Sicilian Najdorf", "King's Indian Defense"),
+    # Squeezers & Prophylactics
+    ("Anatoly Karpov", "Boa-Constrictor Precision Grinder", "Squeezers & Prophylactics", (91.0, 90.5, 91.5, -0.5, 1.8, 8.0, 12.0, 90.0, 24.0, 30.5, 38.0, 0.6, 26.5, 2.0, 4.8, 20.0, 0.4, 45.5, 0.75, 0.25), "Anatoly Karpov was the twelfth World Chess Champion and one of the most dominant tournament players in chess history. He held the undisputed world crown from 1975 to 1985 and won over 160 first-place tournament finishes.", "Queen's Gambit", "Caro-Kann Defense", "Queen's Gambit Declined"),
+    ("Tigran Petrosian", "Iron Squeeze & Prophylaxis Master", "Squeezers & Prophylactics", (89.5, 90.0, 89.0, 0.5, 2.2, 8.5, 14.0, 91.0, 22.0, 28.0, 35.0, 0.5, 24.5, 1.8, 4.2, 18.0, 0.4, 42.0, 0.65, 0.35), "Tigran Petrosian was the ninth World Chess Champion, earning the nickname 'Iron Tigran' for his near-impenetrable defensive skill and positional restraint. He held the title from 1963 to 1969 and won four Soviet Championships.", "Colle System", "Caro-Kann Defense", "Queen's Indian Defense"),
+    ("Aron Nimzowitsch", "Hypermodern Blockade & Restraint Pioneer", "Squeezers & Prophylactics", (87.5, 88.0, 87.5, 0.0, 2.8, 10.5, 17.0, 88.5, 24.0, 29.0, 37.0, 0.5, 25.0, 2.2, 4.8, 18.0, 0.3, 44.5, 0.70, 0.30), "Aron Nimzowitsch was a leading hypermodern grandmaster and author of 'My System.' He popularized blockading pawns, controlling key squares from afar, and creating structural tension.", "Nimzo-Larsen Attack (1.b3)", "French Defense", "Nimzo-Indian Defense"),
+    # Endgame Grinders & Technicians
+    ("Jose Raul Capablanca", "Effortless Endgame & Clarity Master", "Endgame Grinders & Technicians", (91.5, 91.0, 92.0, -0.5, 1.7, 7.5, 11.0, 91.0, 24.0, 29.5, 37.0, 0.5, 27.0, 1.9, 4.5, 19.0, 0.4, 44.5, 0.75, 0.20), "Jose Raul Capablanca was the third World Chess Champion, famed for his crystal-clear positional intuition and endgame mastery. He held the world title from 1921 to 1927 and went eight years without losing a classical tournament game.", "Four Knights Game", "Classical 1...e5", "Queen's Gambit Declined"),
+    ("Akiba Rubinstein", "Endgame & Structural Squeezing Specialist", "Endgame Grinders & Technicians", (90.5, 90.0, 91.5, -1.0, 1.9, 8.0, 12.0, 90.5, 24.5, 30.0, 37.5, 0.6, 26.0, 1.9, 4.6, 19.5, 0.4, 45.0, 0.75, 0.25), "Akiba Rubinstein was one of the strongest players of the early twentieth century and a widely feared endgame technician. He won a string of elite tournaments before World War I with patient structural play and precision in rook and pawn endings.", "Queen's Gambit", "Caro-Kann Defense", "Queen's Gambit Declined"),
+    ("Magnus Carlsen", "Relentless Practical & Endgame Machine", "Endgame Grinders & Technicians", (92.5, 92.0, 93.0, -0.5, 1.5, 7.0, 10.0, 92.0, 27.0, 32.0, 39.0, 0.8, 26.0, 2.3, 5.4, 21.0, 0.3, 49.0, 0.80, 0.30), "Magnus Carlsen is a five-time World Chess Champion and widely regarded as one of the greatest players of all time. He held the classical world title from 2013 to 2023 and reached a peak rating of 2882.", "Reti Opening (1.Nf3)", "Caro-Kann Defense", "Queen's Gambit Declined"),
+    # Unorthodox Rebels & Pragmatists
+    ("Bent Larsen", "Unorthodox & Provocative Fighter", "Unorthodox Rebels & Pragmatists", (87.5, 88.0, 86.5, 1.0, 3.3, 11.5, 20.0, 85.0, 34.0, 36.5, 40.0, 1.4, 28.5, 2.6, 8.2, 23.0, 0.2, 55.0, 0.80, 0.35), "Bent Larsen was Denmark's greatest chess player and a major challenger in the 1960s and 1970s. He won numerous elite tournaments by steering games into unbalanced, unconventional territory.", "Larsen's Opening (1.b3)", "Scandinavian Defense", "Dutch Defense"),
+    ("Emanuel Lasker", "Psychological & Practical Survivor", "Unorthodox Rebels & Pragmatists", (89.0, 88.0, 90.0, -1.0, 2.4, 9.5, 13.0, 91.5, 26.0, 31.5, 38.0, 0.8, 28.0, 2.5, 6.2, 21.0, 0.3, 48.0, 0.75, 0.40), "Emanuel Lasker held the World Chess Championship for a record 27 years from 1894 to 1921. Renowned for psychological resilience and finding tricky practical resources in difficult positions, he outlasted generations of top challengers.", "London System", "French Defense", "Queen's Gambit Declined"),
+    ("Mikhail Botvinnik", "Scientific & Prepared Strategist", "Unorthodox Rebels & Pragmatists", (90.0, 90.5, 89.5, 0.5, 2.1, 8.5, 14.0, 88.0, 26.0, 31.0, 39.0, 0.8, 26.5, 2.0, 5.2, 21.0, 0.3, 47.0, 0.75, 0.25), "Mikhail Botvinnik was the sixth World Chess Champion and a foundational figure of the Soviet chess school. He won the world title three times between 1948 and 1963 and treated preparation and analysis like a science.", "English Opening (1.c4)", "French Defense", "Slav Defense"),
 ]
 
 
-def value_to_rank_30(val, metric_key):
-    lo, hi = METRIC_RANK_BOUNDS_30[metric_key]
+def value_to_rank_15(val, metric_key):
+    lo, hi = METRIC_RANK_BOUNDS_15[metric_key]
     if hi <= lo:
-        return 15.5
+        return 8.0
     ratio = (float(val) - lo) / (hi - lo)
     clamped = max(0.0, min(1.0, ratio))
-    return 1.0 + clamped * 29.0
+    return 1.0 + clamped * 14.0
 
 
-def vector_to_ranks_30(vec):
-    return [value_to_rank_30(val, key) for val, key in zip(vec, METRIC_KEYS)]
+def vector_to_ranks_15(vec):
+    return [value_to_rank_15(val, key) for val, key in zip(vec, METRIC_KEYS)]
 
 
-LEGEND_RANK_PROFILES_30 = [
-    (p[0], p[1], p[2], vector_to_ranks_30(p[3]), p[4], p[5], p[6], p[7])
-    for p in PLAYERS_30
+LEGEND_RANK_PROFILES_15 = [
+    (p[0], p[1], p[2], vector_to_ranks_15(p[3]), p[4], p[5], p[6], p[7])
+    for p in PLAYERS_15
 ]
 
 
@@ -411,9 +407,8 @@ def analyze_pgn_20_metrics(pgn_text, player_name, engine, sf_limit, max_games=10
 
 def match_single_player_20_metrics(df):
     user_raw_vec = [df[col].mean() for col in METRIC_KEYS]
-    user_ranks = vector_to_ranks_30(user_raw_vec)
+    user_ranks = vector_to_ranks_15(user_raw_vec)
 
-    # Indices in METRIC_KEYS: 8=Forcing_%, 9=Territory_%, 11=KingZone_Moves, 14=Chaos_Index, 17=Practical_Aggression
     user_aggr_rank = (
         user_ranks[8] + user_ranks[9] + user_ranks[11] + user_ranks[14] + user_ranks[17]
     ) / 5.0
@@ -423,10 +418,10 @@ def match_single_player_20_metrics(df):
     drift = df["Endgame_Drift_%"].mean()
     mob = df["Opp_Avg_Mobility"].mean()
 
-    max_l1 = sum(29.0 * w for w in METRIC_WEIGHTS)
+    max_l1 = sum(14.0 * w for w in METRIC_WEIGHTS)
 
     best = None
-    for name, tag, lane, legend_ranks, bio, w_op, b_e4, b_d4 in LEGEND_RANK_PROFILES_30:
+    for name, tag, lane, legend_ranks, bio, w_op, b_e4, b_d4 in LEGEND_RANK_PROFILES_15:
         legend_aggr_rank = (
             legend_ranks[8] + legend_ranks[9] + legend_ranks[11] + legend_ranks[14] + legend_ranks[17]
         ) / 5.0
@@ -435,11 +430,13 @@ def match_single_player_20_metrics(df):
             sum(abs(u_r - l_r) * w for u_r, l_r, w in zip(user_ranks, legend_ranks, METRIC_WEIGHTS))
             + abs(user_aggr_rank - legend_aggr_rank) * 5.0
         )
-        sim = max(5.0, min(99.5, round(100.0 * (1.0 - (l1_dist / (max_l1 * 0.75 + 75.0))), 1)))
+        sim = max(5.0, min(99.5, round(100.0 * (1.0 - (l1_dist / (max_l1 * 0.75 + 40.0))), 1)))
         candidate = {
             "Player": name,
             "Style_Tag": tag,
+            "Lane": lane,
             "Match_%": sim,
+            "Endgame_Drift_%": round(drift, 1),
             "Bio": bio,
             "White_Opening": w_op,
             "Black_vs_e4": b_e4,
@@ -455,7 +452,7 @@ def match_single_player_20_metrics(df):
         )
     elif drift >= 6.0:
         best_fix = (
-            f"Stop Move 26+ Drift (+{drift:.1f}% accuracy drop): pace your clock earlier and favor "
+            f"Stop Move 26+ Endgame Drift (+{drift:.1f}% accuracy drop): pace your clock earlier and favor "
             "clear, practical plans before fatigue or time trouble sets in."
         )
     elif mob >= 30.5:
@@ -476,7 +473,7 @@ if "username_input" not in st.session_state:
     st.session_state["username_input"] = ""
 
 st.title("Moneyball Chess — Single-Player Style Matcher")
-st.caption("20 Moneyball metrics across 5, 10, 20, or 50 games—returning one overall player match on a 1–30 roster.")
+st.caption("20 Moneyball metrics across 5, 10, 20, or 50 games—accuracy & Endgame Drift shown for reference, excluded from playstyle matching on a 1–15 roster.")
 
 source_mode = st.radio(
     "Game Source",
@@ -577,7 +574,8 @@ if pgn_payload:
 
             st.info(
                 f"**Overall Style Match: {one_match['Player']} ({one_match['Match_%']}%)**\n\n"
-                f"**Playing Style:** {one_match['Style_Tag']}"
+                f"**Playing Style:** {one_match['Style_Tag']} ({one_match['Lane']})\n\n"
+                f"**Avg Endgame Drift (reference only):** {one_match['Endgame_Drift_%']:+.1f}%"
             )
             st.success(
                 f"**Player Profile & Achievements:** {one_match['Bio']}\n\n"
@@ -589,6 +587,7 @@ if pgn_payload:
             st.warning(f"**Best Fix to Help Your Game:** {best_fix}")
 
             st.subheader("20-Metric Averages Across Analyzed Games")
+            st.caption("Accuracy and Endgame_Drift_% columns remain displayed here and in exports, but carry 0.0 weight in playstyle matching.")
             st.dataframe(df[METRIC_KEYS].mean().round(2).to_frame(name="Average").T, width="stretch")
 
             st.subheader(f"Per-Game Breakdown ({len(df)} games)")
@@ -596,27 +595,28 @@ if pgn_payload:
 
             st.download_button("Download CSV", df.to_csv(index=False), "moneyball_20_match.csv", "text/csv")
 
-with st.expander("1–30 Per-Category Ranks Across All 30 Players"):
+with st.expander("1–15 Per-Category Ranks Across All 15 Players"):
     ranks_rows = []
-    for p_name, _, p_lane, p_ranks, *_ in LEGEND_RANK_PROFILES_30:
+    for p_name, _, p_lane, p_ranks, *_ in LEGEND_RANK_PROFILES_15:
         row = {"Player": p_name, "Lane": p_lane}
         for key, r_val in zip(METRIC_KEYS, p_ranks):
             row[key] = round(r_val, 1)
         ranks_rows.append(row)
     st.dataframe(pd.DataFrame(ranks_rows), width="stretch")
 
-with st.expander("Browse All 30 Players & Their Recommended Openings"):
+with st.expander("Browse All 15 Players & Their Recommended Openings"):
     roster_df = pd.DataFrame([
         {
             "#": idx + 1,
             "Player": p[0],
+            "Lane": p[2],
             "Playing Style": p[1],
             "White": p[5],
             "Black vs. e4": p[6],
             "Black vs. d4": p[7],
             "Two-Sentence Bio & Achievements": p[4],
         }
-        for idx, p in enumerate(PLAYERS_30)
+        for idx, p in enumerate(PLAYERS_15)
     ])
     st.dataframe(roster_df, width="stretch")
 
