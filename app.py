@@ -11,7 +11,7 @@ import streamlit as st
 
 st.set_page_config(page_title="Moneyball Chess — 15 Player Styles", layout="wide")
 
-HEADERS = {"User-Agent": "MoneyballChess/7.14"}
+HEADERS = {"User-Agent": "MoneyballChess/7.15"}
 
 EXTENDED_CENTER = {
     chess.C3, chess.D3, chess.E3, chess.F3,
@@ -28,7 +28,7 @@ METRIC_KEYS = [
     "Queen_Trade_Initiated", "Practical_Aggression", "Killer_Instinct_Flag", "Comeback_Flag",
 ]
 
-# Accuracy-based metrics are zero-weighted for style matching while kept visible in tables.
+# Accuracy-based metrics are displayed for reference with 0.0 match weight.
 METRIC_WEIGHTS = {
     "Stockfish_Acc_%": 0.0,
     "Opening_Acc_%": 0.0,
@@ -52,30 +52,7 @@ METRIC_WEIGHTS = {
     "Comeback_Flag": 0.8,
 }
 
-METRIC_RANK_BOUNDS_15 = {
-    "Stockfish_Acc_%": (60.0, 96.0),
-    "Opening_Acc_%": (60.0, 96.0),
-    "Late_Game_Acc_%": (55.0, 95.0),
-    "Endgame_Drift_%": (-10.0, 15.0),
-    "Blunder_Rate_%": (0.0, 12.0),
-    "Inaccuracy_Rate_%": (2.0, 22.0),
-    "Tilt_Contagion_%": (0.0, 50.0),
-    "Def_Move_Acc_%": (55.0, 95.0),
-    "Forcing_%": (5.0, 45.0),
-    "Territory_%": (15.0, 65.0),
-    "Central_Control_%": (5.0, 35.0),
-    "KingZone_Moves": (0.0, 12.0),
-    "Opp_Avg_Mobility": (20.0, 42.0),
-    "Opp_Blunders_Induced": (0.0, 5.0),
-    "Chaos_Index": (2.0, 18.0),
-    "Pawn_Push_%": (5.0, 35.0),
-    "Queen_Trade_Initiated": (0.0, 1.0),
-    "Practical_Aggression": (20.0, 95.0),
-    "Killer_Instinct_Flag": (0.0, 1.0),
-    "Comeback_Flag": (0.0, 1.0),
-}
-
-# Replace placeholder tuples with outputs from prime_tuples_15.txt as you finish each legend.
+# Replace placeholder tuples with real middle-200 PGN tuples from build_prime_15.py.
 PLAYERS_15 = {
     "Adolf Anderssen": {
         "lane": "Romantic / Sacrificial",
@@ -338,30 +315,56 @@ def analyze_pgn_20_metrics(pgn_text, player_name, engine, sf_limit, max_games=50
     return rows
 
 
-def normalize_val(key, val):
-    lo, hi = METRIC_RANK_BOUNDS_15.get(key, (0.0, 100.0))
-    if hi == lo:
-        return 0.5
-    return max(0.0, min(1.0, (val - lo) / (hi - lo)))
+def _legend_metric_stats():
+    stats = {}
+    for idx, key in enumerate(METRIC_KEYS):
+        if METRIC_WEIGHTS.get(key, 0.0) <= 0.0:
+            continue
+        vals = [float(info["profile"][idx]) for info in PLAYERS_15.values()]
+        mean = sum(vals) / len(vals)
+        variance = sum((v - mean) ** 2 for v in vals) / len(vals)
+        std = math.sqrt(variance)
+        stats[key] = (mean, std if std > 1e-6 else 1.0)
+    return stats
 
 
 def match_legends(user_means):
+    stats = _legend_metric_stats()
+    u_vec = []
+    weights = []
+
+    for key in METRIC_KEYS:
+        w = METRIC_WEIGHTS.get(key, 0.0)
+        if w <= 0.0:
+            continue
+        mean, std = stats[key]
+        z_u = (float(user_means[key]) - mean) / std
+        u_vec.append(z_u)
+        weights.append(w)
+
     scores = []
     for name, info in PLAYERS_15.items():
         prof = info["profile"]
-        weighted_sq_diff = 0.0
-        total_w = 0.0
+        p_vec = []
         for idx, key in enumerate(METRIC_KEYS):
-            w = METRIC_WEIGHTS.get(key, 0.0)
-            if w <= 0.0:
+            if METRIC_WEIGHTS.get(key, 0.0) <= 0.0:
                 continue
-            u_norm = normalize_val(key, float(user_means[key]))
-            p_norm = normalize_val(key, float(prof[idx]))
-            weighted_sq_diff += w * ((u_norm - p_norm) ** 2)
-            total_w += w
-        dist = math.sqrt(weighted_sq_diff / total_w) if total_w > 0 else 1.0
-        similarity = max(0.0, min(100.0, (1.0 - dist) * 100.0))
-        scores.append((name, info["lane"], info["style"], round(similarity, 1)))
+            mean, std = stats[key]
+            z_p = (float(prof[idx]) - mean) / std
+            p_vec.append(z_p)
+
+        dot = sum(w * u * p for w, u, p in zip(weights, u_vec, p_vec))
+        norm_u = math.sqrt(sum(w * (u ** 2) for w, u in zip(weights, u_vec)))
+        norm_p = math.sqrt(sum(w * (p ** 2) for w, p in zip(weights, p_vec)))
+
+        if norm_u < 1e-9 or norm_p < 1e-9:
+            sim = 50.0
+        else:
+            cos_sim = max(-1.0, min(1.0, dot / (norm_u * norm_p)))
+            sim = ((cos_sim + 1.0) / 2.0) * 100.0
+
+        scores.append((name, info["lane"], info["style"], round(sim, 1)))
+
     scores.sort(key=lambda x: x[3], reverse=True)
     return scores
 
@@ -397,7 +400,7 @@ def fetch_chesscom_pgn(username, max_games=50):
 
 
 st.title("Moneyball Chess — 15 Player Styles")
-st.caption("Style matching uses behavioral & tactical metrics (accuracy metrics are displayed for reference with 0.0 match weight).")
+st.caption("Style matching uses z-score cosine similarity across behavioral & tactical metrics.")
 
 sf_path = find_stockfish()
 with st.sidebar:
