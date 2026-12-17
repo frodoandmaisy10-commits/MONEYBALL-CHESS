@@ -1,4 +1,3 @@
-import io
 import math
 import os
 import shutil
@@ -10,6 +9,7 @@ import pandas as pd
 
 DOWNLOADS_ROOT = Path(r"C:\Users\ollie\Downloads")
 STOCKFISH_PATH = shutil.which("stockfish") or r"C:\stockfish\stockfish-windows-x86-64-avx2.exe"
+OUTPUT_FILE = Path("prime_tuples_15.txt")
 SAMPLE_SIZE = 200
 SF_LIMIT = chess.engine.Limit(depth=10, time=0.05)
 
@@ -257,17 +257,20 @@ def main():
     engine = chess.engine.SimpleEngine.popen_uci(STOCKFISH_PATH)
     engine.configure({"Threads": 2})
     try:
-        for legend_name, folder_name, filters in ROSTER_15:
+        for idx, (legend_name, folder_name, filters) in enumerate(ROSTER_15, start=1):
             pgn_path = find_pgn_in_folder(DOWNLOADS_ROOT / folder_name)
             if not pgn_path:
-                print(f"[SKIP] {legend_name}: no .pgn found in {DOWNLOADS_ROOT / folder_name}")
+                print(f"[{idx}/15] [SKIP] {legend_name}: no .pgn found in {DOWNLOADS_ROOT / folder_name}")
                 continue
+            print(f"[{idx}/15] Analyzing {legend_name} ({pgn_path.name})...")
             tup, total_games = process_middle_slice(pgn_path, filters, engine, SAMPLE_SIZE)
             if tup is None:
-                print(f"[WARN] {legend_name}: no valid games analyzed in {pgn_path}")
+                print(f"[{idx}/15] [WARN] {legend_name}: no valid games analyzed in {pgn_path}")
                 continue
-            print(f"# {legend_name} (middle up to {SAMPLE_SIZE} of {total_games} games in {pgn_path.name})")
-            print(f"{tup},\n")
+            block = f"# {legend_name} (middle up to {SAMPLE_SIZE} of {total_games} games in {pgn_path.name})\n{tup},\n\n"
+            print(block)
+            with open(OUTPUT_FILE, "a", encoding="utf-8") as out:
+                out.write(block)
     finally:
         engine.quit()
 
